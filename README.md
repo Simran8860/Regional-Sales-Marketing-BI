@@ -1,104 +1,90 @@
-# Regional Sales & Marketing BI Dashboard
+# Regional Sales & Marketing BI
 
-A 4-page Power BI report analysing sales, marketing and operations for an Indian e-commerce business: **100K orders, ~25K customers, 151 marketing campaigns, Jan 2023 – Dec 2025**.
+An end-to-end analytics project combining **PostgreSQL 16** and **Power BI** for an Indian e-commerce business. It explores sales, customer behaviour, product profitability, campaign performance, delivery operations, payments, returns and customer reviews.
 
-> **Dataset:** synthetic, generated for portfolio use, and **not included in this repository**. All findings describe this dataset, not a real company.
+> **Dataset notice:** synthetic data generated for portfolio use. Findings describe this dataset, not a real company.
+
+## Architecture
+
+```text
+Source CSVs → PostgreSQL 16
+                 ├── raw       (source-shaped landing tables)
+                 ├── staging   (typed and profiled tables)
+                 └── analytics (dimensions, facts and reporting views)
+                                      │
+                                      ▼
+                               Existing Power BI report
+```
+
+PostgreSQL is the reproducible data foundation; Power BI remains the semantic and presentation layer. The SQL views are intended to integrate with the existing report, not create a second dashboard.
 
 ## Report pages
 
-| Page | What it answers |
+| Page | Focus |
 |---|---|
-| **Summary** | Scope, key takeaways, definitions, page navigation |
-| **Executive Overview** | Revenue, orders, AOV, profit, margin, high-ticket share, YoY growth, revenue by state and category |
-| **Marketing & Customers** | Spend vs revenue, ROAS by channel, new vs returning customers, top campaigns |
-| **Operations & Experience** | Delivery time, on-time %, return rate, ratings, refunds, payment mix |
+| Summary | Scope, definitions, takeaways and navigation |
+| Executive Overview | Revenue, orders, AOV, profit, margin, high-ticket share, growth and geographic/category performance |
+| Marketing & Customers | Campaign spend and attributed revenue, channel performance, acquisition and repeat customers |
+| Operations & Experience | Delivery, returns, ratings, refunds and payment mix |
 
-A hidden tooltip page defines High-Ticket Share on hover.
+## Headline report metrics
 
-## Headline numbers (delivered orders)
+Current report outputs include approximately **₹1.98bn delivered-order revenue**, **80.7K delivered orders**, **₹24.6K AOV**, **₹158.6M item profit**, **7.99% profit margin**, **1.93 campaign-attributed ROAS**, **78.3% repeat-customer rate**, **57.1% on-time delivery**, **10.4% delivered-order return rate** and **3.69 average rating**. Values depend on the report's measure definitions and filters.
 
-| Metric | Value |
-|---|---|
-| Revenue | ₹1.98bn |
-| Orders | 80.7K |
-| AOV | ₹24.6K |
-| Profit / margin | ₹158.6M / 7.99% |
-| Marketing spend | ₹187.1M |
-| ROAS (campaign-attributed) | 1.93 |
-| New customers | 21.8K |
-| Repeat customer rate | 78.3% |
-| On-time delivery | 57.1% |
-| Return rate (orders) | 10.4% |
-| Avg rating | 3.69 |
+## PostgreSQL data model
 
-## Key findings
+**Dimensions:** `dim_date`, `dim_customer`, `dim_product`, `dim_campaign`.
 
-- **Growth came in 2025.** Delivered revenue was roughly flat in 2024 (about -2% vs 2023), then rose about 68% in 2025.
-- **Q4 2025 is a volume surge.** Delivered orders went from about 2,800 in September to about 6,400 in December while AOV stayed flat (₹25–27K). New and returning customers both rose roughly 60–70%.
-- **Marketing spend does not fully explain the surge.** October orders jumped with only ₹4.9M of spend, while August had ₹14.8M of spend and no matching jump.
-- **ROAS varies widely by channel.** Direct/App (5.1), Organic Search (4.4) and Referral (4.1) lead. Social Media – Facebook (0.9) is below break-even, yet it and Paid Search are the two largest spend lines (₹37.9M and ₹36.3M).
-- **Deliveries are steady but often late.** About 57% of shipments arrive on time, with no change during the Q4 surge.
-- **Returns are concentrated.** About 10% of delivered orders have a return. At item level the overall rate is 4.7%, highest in Footwear (8.5%) and Fashion (7.4%).
-- **Payment failures are small.** 5.1% of payments failed; success rate among attempted payments is 94.2%.
+**Facts:** `fact_orders`, `fact_order_items`, `fact_payments`, `fact_shipments`, `fact_returns`, `fact_reviews`, `fact_marketing_campaigns`.
 
-## Data model
+**Reporting views:** `vw_sales_performance`, `vw_product_performance`, `vw_customer_performance`, `vw_campaign_performance`, `vw_delivery_performance`, `vw_returns_performance`, `vw_payment_performance`, `vw_reviews_performance`.
 
-Star-style model around `orders`, with a `DimDate` calendar and a dedicated `_Measures` table.
+| Entity | Rows | Grain |
+|---|---:|---|
+| Customers | 25,000 | One row per customer |
+| Products | 550 | One row per product |
+| Orders | 100,000 | One row per order |
+| Order items | 254,331 | One row per order line |
+| Payments | 100,000 | One row per unique payment |
+| Shipments | 89,681 | One row per shipment |
+| Returns | 12,075 | One row per return record |
+| Reviews | 77,530 | One row per review |
+| Campaigns | 151 | One row per campaign |
 
-| Table | Rows | Grain |
-|---|---|---|
-| `orders` | 100,000 | One row per order |
-| `order_items` | 254,331 | One row per order line |
-| `customers` | 25,000 | One row per customer |
-| `products` | 550 | One row per product |
-| `payments` | 100,000 | One row per order payment |
-| `returns` | 12,075 | One row per returned item |
-| `shipments` | 89,681 | One row per shipment |
-| `customer_reviews` | 77,530 | One row per review |
-| `marketing_campaigns` | 151 | One row per campaign |
+## Modelling and data-quality decisions
 
-The source CSVs (about 70 MB) are not published. The measures in [`DAX/measures.md`](DAX/measures.md) show how each metric is calculated.
-
-## Technical highlights
-
-- **YoY with a base guard.** Months where the prior-year base is too small return blank, so a ramp-up month does not show +400%.
-- **Inactive relationship + `USERELATIONSHIP`.** `marketing_campaigns` → `DimDate` would create an ambiguous path through `orders`, so the date link is inactive and activated inside the spend measure.
-- **First-delivered-order logic** for new vs returning customers, as a calculated column plus `KEEPFILTERS`.
-- **Item-level return rate** by category (returned items ÷ sold items), so category rates are true rates.
-- **`KEEPFILTERS` on status filters**, so slicers still behave sensibly.
-- Custom theme, page navigator, report-page tooltip, consistent slicer and card styling.
-
-## Data checks performed
-
-Measures were reconciled against the source CSVs outside Power BI. Notable catches:
-
-- Headline cards originally counted cancelled, failed and returned orders (₹2.45bn gross vs ₹1.98bn delivered).
-- `delayed_flag` matches the delivery dates in every row, but "Cancelled in Transit" shipments were being counted as on time.
-- Return rate by category used all orders as the denominator, which understated every category.
-- Payment success was reported as 82% because refunded and not-charged payments counted as non-success.
-
-## Known limitations
-
-- Marketing spend is counted in each campaign's start month, so spend is lumpy.
-- Attributed revenue covers campaign-linked orders only (about 17% of orders) and uses order value including tax and shipping, while headline revenue excludes tax and shipping.
-- Blended CAC divides all marketing spend by all new customers, including organic ones.
-- `returns` contains rows for some orders that are not marked Returned (including cancelled and failed orders), which is a quirk of the synthetic data.
-- The `customers.total_orders` column does not match the orders table and is not used.
+- Facts retain their own grains. Joining multiple one-to-many fact tables before aggregation can multiply revenue, payment, return and review values.
+- Order-level `final_amount` includes shipping and tax; product-level `item_revenue` excludes them. These measures are intentionally distinct.
+- Payment staging was loaded twice during the working session: 200,000 rows but 100,000 distinct IDs, with identical duplicate pairs. The analytics payment fact was deduplicated to 100,000 unique payment IDs using `DISTINCT ON`.
+- The order-item fact was verified at 254,331 rows. The working SQL log contains repeated insert attempts; do not replay them against populated tables.
+- Missing actual delivery dates are retained, not classified as on-time by default.
+- Return records are retained even when the associated order status is not `Returned`; this is a source-data quirk.
+- Payment refund totals and cases where refund exceeds payment are retained for investigation rather than silently corrected.
+- Campaign impressions/clicks are estimated and campaign conversion/revenue metrics are derived or calibrated in this synthetic dataset. ROI/ROAS are descriptive and must not be interpreted as causal campaign lift.
+- Source customer summary fields are not treated as the authoritative source for order-level KPIs.
 
 ## Repository structure
 
-```
-├── README.md
-├── Regional Sales & Marketing BI.pdf    PDF export of the report
-├── DAX/                                 measures and calculated columns
-├── Report/                              Power BI report file
-├── Screenshots/                         one image per page
-└── .gitignore
-```
+- `sql/` — PostgreSQL layer guide and read-only validation queries.
+- `DAX/` — Power BI measures and calculated-column documentation, where present.
+- `Report/` and `Screenshots/` — report artifacts, where present.
+
+The PBIX uploaded during this session is not automatically committed to GitHub; it remains a separate local artifact unless explicitly added.
+
+## Getting started
+
+1. Create the project database in PostgreSQL 16.
+2. Import the source CSVs into the `raw` tables.
+3. Create and populate typed staging tables; run profiling and referential-integrity checks.
+4. Create and populate analytics dimensions and fact tables.
+5. Create the eight subject-area reporting views.
+6. Connect/refresh the existing Power BI report against the PostgreSQL analytics layer and validate the measures.
+
+See [SQL layer documentation](sql/README.md) for the schema map, grains, integration guidance and safe execution notes.
 
 ## Tools
 
-Power BI Desktop, DAX, Python (pandas) for reconciliation checks.
+PostgreSQL 16, pgAdmin 4, Power BI Desktop, DAX and Python/pandas for reconciliation.
 
 ## Author
 
